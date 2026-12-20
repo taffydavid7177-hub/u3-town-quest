@@ -1,5 +1,11 @@
 <!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Town Quest 2.3 ｜小鎮探險・在家自學</title>
 <style>
+#missionBrief{margin-top:.35rem;color:#ffdf85;font-weight:800;font-size:13px;line-height:1.3}
+#missionActions{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+#missionActions button{padding:6px 9px;min-height:32px}
+.missionPassport{columns:2;max-height:46vh;overflow:auto;line-height:1.6;padding-left:2rem}
+@media(max-width:540px){.missionPassport{columns:1}}
+
 *{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
 body{margin:0;overflow:hidden;background:#96ddf4;color:#19384a;font:700 16px/1.4 system-ui,"PingFang TC",sans-serif;touch-action:none}canvas{display:block}button{font:inherit;color:inherit;background:#fffcf0;border:2px solid #214252;border-radius:16px;padding:10px 16px;box-shadow:0 4px #19394b;cursor:pointer;touch-action:manipulation}button:hover{background:#ffdf79}button:active{transform:translateY(3px);box-shadow:none}button:focus-visible{outline:4px solid #f89d36}button:disabled{opacity:.7;pointer-events:none}
 #ui{position:fixed;inset:0;pointer-events:none}button,#stick,dialog{pointer-events:auto}
@@ -330,6 +336,24 @@ if(out){near=-2;yaw=0;pitch=.56;hero.root.rotation.y=pi;updateTown();camera(1,tr
 else{pos.set(i===2?0:-2.9,0,i===2?.3:3.3);hero.root.rotation.y=i===2?.24:2.6;round=0;deck=[];again=[];next();camera(1,true)}
 }
 let selected=0;
+const missionSites=sites.map((_,i)=>i).filter(i=>i!==9);
+function missionTarget(){return missionSites.includes(save.mission)&&!save.stars[save.mission]?save.mission:null}
+function acceptMission(){
+ if(trip)return;
+ const left=missionSites.filter(i=>!save.stars[i]);
+ if(!left.length)return showPassport();
+ const target=missionTarget()??left[Math.floor(Math.random()*left.length)];
+ save.mission=target;persist();openAtlas(target);
+}
+function showPassport(){
+ if(trip)return;
+ resetInput();hideLens();
+ const total=missionSites.filter(i=>save.stars[i]).length;
+ $('atlas').innerHTML='<h2>My Passport · 我的探險護照</h2><p>已完成 '+total+'／'+missionSites.length+' 站</p><ol class="missionPassport">'+missionSites.map(i=>'<li>'+(save.stars[i]?'✓ ':'○ ')+names[i]+' · '+zh[i]+'</li>').join('')+'</ol><div id="atlasButtons"></div>';
+ button('atlasButtons','繼續探索',()=>{$('atlas').close();updateTown();checkNear()},'primary');
+ if(!$('atlas').open)$('atlas').showModal();
+}
+
 const labelQ=i=>i===9?'Where’s Lily’s home?':'Where’s the '+(i===12?'MRT station':i===0?'library':names[i].toLowerCase())+'?';
 const answerQ=i=>'It’s on '+zone(i)[0]+'.';
 const mx=x=>(x+65)*7,my=z=>(z+52)*5.2;
@@ -367,10 +391,22 @@ $('locQ').textContent=trip?trip.line:l;
 $('locA').innerHTML='It’s <mark>on</mark> '+zone(selected)[0]+'.';
 button('atlasButtons','▶ 問句',()=>voice(trip?trip.line:l));button('atlasButtons','▶ 回答',()=>voice(a));
 button('atlasButtons',(trip?'開車':'出發')+' → '+zh[selected],()=>{goToward(selected);if(!trip)voice(a)},'primary');
-if(!trip&&selected<4)button('atlasButtons',['直接還書','直接存款','自己練習 · 8 題','直接開救護車'][selected],()=>{$('atlas').close();setScene(selected)})
+if(!trip&&missionTarget()===selected){
+ let p=document.createElement('p');p.id='missionMapHint';p.textContent='已接任務：'+zh[selected]+'。按「出發」沿路前往，完成活動就能在護照蓋章。';$('atlasButtons').before(p);
+}
+if(!trip&&selected<4&&missionTarget()!==selected)button('atlasButtons',['直接還書','直接存款','自己練習 · 8 題','直接開救護車'][selected],()=>{$('atlas').close();setScene(selected)})
 }
 function navUI(){
 $('quest').innerHTML='<b id="currentRoad">'+nearest(pos)[0]+'</b><div>'+(trip?trip.line:goal!==null?'→ '+names[goal]+' · on '+zone(goal)[0]:'看路牌，或點地圖選目的地')+'</div><small>'+(r.flat?'點下方地圖選地點。':innerWidth<720?'搖桿移動 · 可在路口轉彎':'WASD / 方向鍵移動 · E 互動 · R 重設視角')+'</small>';
+if(!trip){
+ const target=missionTarget(), total=missionSites.filter(i=>save.stars[i]).length;
+ const hint=document.createElement('p');hint.id='missionBrief';
+ hint.textContent=target!==null?'任務：前往 '+zh[target]+' · '+zone(target)[0]:total===missionSites.length?'所有站點已完成！':'自由探索，或抽一個還沒完成的站點。';
+ $('quest').append(hint);
+ const actions=document.createElement('div');actions.id='missionActions';$('quest').append(actions);
+ if(total<missionSites.length)button('missionActions',target===null?'接任務':'查看任務路線',acceptMission,'primary');
+ button('missionActions','護照 '+total+'／'+missionSites.length,showPassport);
+}
 if(trip){button('quest','幫我導航',()=>goToward(trip.back?3:trip.i));button('quest','▶ 重聽',()=>voice(trip.line));button('quest','結束派車',()=>{clear();stopTrip()})}
 $('dock').replaceChildren();button('dock','地圖 <small>Map</small>',()=>openAtlas(),'primary');
 for(let i of [0,1,3,2])button('dock',(save.stars[i]?'✓ ':'')+(i===0?'Library':names[i])+'<small>'+(i===2?'自己練習':zh[i])+'</small>',()=>openAtlas(i));
@@ -737,7 +773,7 @@ el.onkeydown=e=>{if(e.target===el&&['Enter',' '].includes(e.key)){e.preventDefau
 new MutationObserver(hideLens).observe(el,{childList:true,attributes:true,subtree:true})
 }
 
-onresize=resize;persist();setScene(-1);wide=true;$('view').textContent='跟隨';resize();openAtlas(2);r.render(scene,cam);let prev=performance.now();
+onresize=resize;persist();setScene(-1);wide=true;$('view').textContent='跟隨';resize();r.render(scene,cam);let prev=performance.now();
 function frame(now){requestAnimationFrame(frame);let dt=Math.min(.065,(now-prev)/1000);prev=now;if($('atlas').open||$('guide').open||$('reader').open)return;time+=dt;if(mode===0){if(bookMotion)bookMotion();r.render(bookWorld,shelfCamera);return}if(mode===1)flyCash();if(mode<0&&!reading){for(let left=dt;left>0&&mode<0&&!$('atlas').open;left-=.018)walk(Math.min(.018,left))}
 let stride=walking?Math.sin(time*13):0;hero.legs.forEach((l,i)=>{l.rotation.x=(i?1:-1)*stride*.71;hero.arms[i].rotation.x=-l.rotation.x*.74});
 if(mode!==2){hero.body.position.y=.024*Math.sin(time*3)+Math.abs(stride)*.11;hero.body.rotation.z=0;}
